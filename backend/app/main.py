@@ -7,7 +7,16 @@ from .routes import router
 Base.metadata.create_all(bind=engine)
 app = FastAPI(title="CareerForge AI API", version="1.0.0",
               description="Career development API for students and early-career engineers.")
-app.add_middleware(CORSMiddleware, allow_origins=[settings.frontend_origin],
+allowed_origins = [
+    origin.strip()
+    for origin in settings.frontend_origin.split(",")
+    if origin.strip()
+]
+for default_origin in ("http://localhost:5173", "https://careerforge-ai-l-frontend.vercel.app"):
+    if default_origin not in allowed_origins:
+        allowed_origins.append(default_origin)
+
+app.add_middleware(CORSMiddleware, allow_origins=allowed_origins,
                    allow_credentials=True, allow_methods=["*"], allow_headers=["*"])
 app.include_router(router)
 
