@@ -9,10 +9,9 @@ from sqlalchemy.orm import Session
 from .database import settings, get_db
 from .models import User
 
-
-# Password hashing configuration
+# Use PBKDF2 instead of bcrypt
 pwd_context = CryptContext(
-    schemes=["bcrypt_sha256"],
+    schemes=["pbkdf2_sha256", "bcrypt_sha256", "bcrypt"],
     deprecated="auto"
 )
 
@@ -25,28 +24,26 @@ def hash_password(password: str) -> str:
     return pwd_context.hash(password)
 
 
-def verify_password(password: str, hashed: str) -> bool:
-    return pwd_context.verify(password, hashed)
+def    verify_password(password: str, hashed: str) -> bool:
+    try:
+        return pwd_context.verify(password, hashed)
+    except (ValueError, TypeError):
+        return False
 
 
-def    create_token(user_id: int) -> str:
+def   create_token(user_id: int) -> str:
     expires = datetime.now(timezone.utc) + timedelta(
         minutes=settings.access_token_expire_minutes
     )
 
-    payload = {
-        "sub": str(user_id),
-        "exp": expires
-    }
-
     return jwt.encode(
-        payload,
+        {"sub": str(user_id), "exp": expires},
         settings.secret_key,
         algorithm="HS256"
     )
 
 
-def   current_user(
+def  current_user(
     token: str = Depends(oauth2_scheme),
     db: Session = Depends(get_db)
 ) -> User:
@@ -63,15 +60,14 @@ def   current_user(
             settings.secret_key,
             algorithms=["HS256"]
         )
-
         user_id = int(payload.get("sub", ""))
 
-    except (JWTError, ValueError, TypeError):
+    except (JWTError, ValueError):
         raise error
 
     user = db.get(User, user_id)
 
-    if user is None:
+    if not user:
         raise error
 
     return user
